@@ -4,6 +4,25 @@ version: "2"
 linters:
   # errcheck, govet, ineffassign, staticcheck and unused.
   default: standard
+  # somad's linters, except three left out for now:
+  # - gosec: 79 findings, mostly file modes (G301/G306) and integer
+  #   conversions (G115), each to be judged on its own.
+  # - noctx: wants exec.CommandContext for the three ffmpeg and ffprobe
+  #   runs, but no caller has a context to pass.
+  # - prealloc: 14 findings, 12 of them in tests, where preallocating buys
+  #   nothing.
+  enable:
+    - bidichk
+    - bodyclose
+    - contextcheck
+    - durationcheck
+    - gocritic
+    - misspell
+    - reassign
+    - sqlclosecheck
+    - tparallel
+    - unconvert
+    - wastedassign
   settings:
     errcheck:
       # What is closed, removed or stopped on the way out has nobody to
@@ -24,3 +43,8 @@ linters:
       - path: _test\.go
         linters:
           - errcheck
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
