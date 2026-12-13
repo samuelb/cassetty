@@ -225,7 +225,7 @@ func TestLoadRefusesUnknownKeys(t *testing.T) {
 		t.Fatalf("a config of known keys: %v", err)
 	}
 	for text, want := range map[string]string{
-		"paint_backgroud = false\n": `unknown key "paint_backgroud": did you mean paint_background?`,
+		"paint_backgroud = false\n": `unknown key "paint_backgroud": did you mean paint_background?`, //nolint:misspell // the typo is the test
 		"musicdir = \"~/Music\"\n":  `unknown key "musicdir": did you mean music_dir?`,
 		"volume = 30\ncolour = 1\n": `unknown key "colour" (the keys are music_dir, theme, volume,`,
 		"[player]\nvolume = 30\n":   `unknown key "player" (the keys are`,
