@@ -17,7 +17,7 @@ body = """
 {% endfor %}\
 {% endfor %}
 {% if previous.version %}\
-**Full Changelog**: https://github.com/samuelb/cassetty/compare/{{ previous.version }}...{{ version }}
+**Full Changelog**: https://github.com/{{ get_env(name="GITHUB_REPOSITORY", default="OWNER/REPO") }}/compare/{{ previous.version }}...{{ version }}
 {% endif %}\
 """
 footer = """
