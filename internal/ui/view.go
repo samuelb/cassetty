@@ -412,7 +412,7 @@ func (m *Model) click(msg tea.MouseClickMsg) tea.Cmd {
 
 func (m *Model) wheel(msg tea.MouseWheelMsg) tea.Cmd {
 	mo := msg.Mouse()
-	delta := 0
+	var delta int
 	switch mo.Button {
 	case tea.MouseWheelUp:
 		delta = -1

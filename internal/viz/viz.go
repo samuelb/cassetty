@@ -130,12 +130,13 @@ func (s *Spectrum) Update(frames [][2]float64, bands int, rate, dt float64, acti
 		}
 		s.Levels[b] = lv
 
-		if lv >= s.Peaks[b] {
+		switch {
+		case lv >= s.Peaks[b]:
 			s.Peaks[b] = lv
 			s.hold[b] = 0.45
-		} else if s.hold[b] > 0 {
+		case s.hold[b] > 0:
 			s.hold[b] -= dt
-		} else {
+		default:
 			s.Peaks[b] = math.Max(0, s.Peaks[b]-0.7*dt)
 		}
 	}
