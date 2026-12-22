@@ -2,6 +2,7 @@ package ui
 
 import (
 	"math"
+	"math/bits"
 	"strings"
 	"unicode/utf8"
 
@@ -186,35 +187,46 @@ func (m *Model) renderCassette(w, h int) []string {
 	return lines
 }
 
-// octants maps a 2×4 coverage mask to a block glyph. Bit n-1 stands for
-// octant n, the octants being numbered row by row: 1 2 / 3 4 / 5 6 / 7 8.
-// Unicode 16 has a BLOCK OCTANT character for every mask, in order of the
-// mask from U+1CD00, but for the 26 that older block characters draw.
-var octants = func() (g [256]string) {
-	oct := func(n ...int) (m int) {
-		for _, i := range n {
-			m |= 1 << (i - 1)
+// block is a glyph that covers part of a cell. An inverse one covers what
+// it leaves blank: it is drawn with its colors swapped.
+type block struct {
+	glyph   string
+	inverse bool
+}
+
+// blocks maps a 2×4 coverage mask, its bits row by row from the top left, to
+// the block that comes closest to it. Unicode 16 has an octant character for
+// every mask, but neither the fonts of macOS nor iTerm2 have those, so these
+// are the blocks of old that fonts do have. Of equally close ones the block
+// that adds the least is taken, and a quadrant before a row, so that
+// mirrored masks get mirrored blocks and the packs come out symmetric.
+var blocks = func() (g [256]block) {
+	type candidate struct {
+		mask int
+		block
+	}
+	var all []candidate
+	for q, r := range []rune(" ▘▝▀▖▌▞▛▗▚▐▜▄▙▟█") {
+		mask := 0
+		for i, quadrant := range [4]int{0x05, 0x0a, 0x50, 0xa0} {
+			if q>>i&1 != 0 {
+				mask |= quadrant
+			}
 		}
-		return m
+		all = append(all, candidate{mask, block{string(r), false}})
 	}
-	older := map[int]rune{
-		0: ' ', 255: '█',
-		oct(1, 3): '▘', oct(2, 4): '▝', oct(5, 7): '▖', oct(6, 8): '▗',
-		oct(1, 2, 3, 4): '▀', oct(5, 6, 7, 8): '▄', oct(1, 3, 5, 7): '▌', oct(2, 4, 6, 8): '▐',
-		oct(2, 4, 5, 7): '▞', oct(1, 3, 6, 8): '▚',
-		oct(1, 2, 3, 4, 5, 7): '▛', oct(1, 2, 3, 4, 6, 8): '▜', oct(1, 3, 5, 6, 7, 8): '▙', oct(2, 4, 5, 6, 7, 8): '▟',
-		oct(1, 2): '\U0001FB82', oct(7, 8): '▂', oct(1, 2, 3, 4, 5, 6): '\U0001FB85', oct(3, 4, 5, 6, 7, 8): '▆',
-		oct(1): '\U0001CEA8', oct(2): '\U0001CEAB', oct(7): '\U0001CEA3', oct(8): '\U0001CEA0',
-		oct(3, 5): '\U0001FBE6', oct(4, 6): '\U0001FBE7',
-	}
-	next := rune(0x1CD00)
+	all = append(all,
+		candidate{0xc0, block{"▂", false}}, candidate{0xfc, block{"▆", false}},
+		candidate{0x03, block{"▆", true}}, candidate{0x3f, block{"▂", true}})
 	for m := range g {
-		r, ok := older[m]
-		if !ok {
-			r = next
-			next++
+		best := math.MaxInt
+		for _, c := range all {
+			// No mask has more than 8 dots to add, so they only break ties.
+			off := 9*bits.OnesCount8(uint8(m^c.mask)) + bits.OnesCount8(uint8(c.mask&^m))
+			if off < best {
+				best, g[m] = off, c.block
+			}
 		}
-		g[m] = string(r)
 	}
 	return g
 }()
@@ -234,10 +246,10 @@ type reels struct {
 //   - The hub is drawn in braille, on the tape: a braille cell has but one
 //     color behind its dots, and the tape of an empty reel is just enough
 //     to fill the cells of the hub's ring, so that the edge of the pack is
-//     always drawn in octants, and round.
+//     always drawn in blocks, and round.
 //   - The spindle hole in the middle of the hub is a disc of the dots whose
 //     centres lie within a circle an even number of dots across: as round
-//     as dots make a disc. It is drawn in octants as well, in the cells it
+//     as dots make a disc. It is drawn in braille as well, in the cells it
 //     reaches into, which the hub leaves.
 //
 // The middle of a window an odd number of rows high, as it is, lies in the
@@ -297,9 +309,9 @@ func unNubbed(r float64) float64 {
 }
 
 // reelWindow renders the cassette window: the tape packs are solid discs
-// drawn with octant blocks (2×4 sub-cells, two colors) and the rotating
-// hubs are drawn on top in braille for the finer detail. All geometry is in
-// braille dot space, where dots are roughly square; an octant is one dot.
+// drawn with block characters (two colors to a cell) and the rotating hubs
+// are drawn on top in braille for the finer detail. All geometry is in
+// braille dot space, where dots are roughly square.
 func (m *Model) reelWindow(cols, rows int) []string {
 	t := m.theme
 	dw, dh := float64(cols*2), float64(rows*4)
@@ -340,6 +352,7 @@ func (m *Model) reelWindow(cols, rows int) []string {
 	}
 
 	pack := fgbg(t.Tape, t.WindowBg)
+	gap := fgbg(t.WindowBg, t.Tape)
 	hub := fgbg(t.Hub, t.Tape)
 	out := make([]string, rows)
 	for y := 0; y < rows; y++ {
@@ -358,17 +371,23 @@ func (m *Model) reelWindow(cols, rows int) []string {
 		}
 		for x := 0; x < cols; x++ {
 			fx, fy := float64(2*x), float64(4*y)
-			q, holed := 0, false
+			q, holed := 0, uint8(0)
 			for i := range 8 {
 				dx, dy := fx+float64(i%2), fy+float64(i/2)
 				if inPack(dx, dy) {
 					q |= 1 << i
 				}
-				holed = holed || inHole(dx, dy)
+				if inHole(dx, dy) {
+					holed |= brailleBit[i/2][i%2]
+				}
 			}
 			// The hub lies on the tape, and leaves the cells the spindle
 			// hole reaches into, see reelGeometry.
-			if mask := hubs.mask[y*cols+x]; mask != 0 && !holed {
+			if holed != 0 {
+				emit(&gap, string(rune(0x2800+int(holed))))
+				continue
+			}
+			if mask := hubs.mask[y*cols+x]; mask != 0 {
 				emit(&hub, string(rune(0x2800+int(mask))))
 				continue
 			}
@@ -376,7 +395,11 @@ func (m *Model) reelWindow(cols, rows int) []string {
 				emit(&pack, string(rune(0x2800+int(mask))))
 				continue
 			}
-			emit(&pack, octants[q])
+			st := &pack
+			if blocks[q].inverse {
+				st = &gap
+			}
+			emit(st, blocks[q].glyph)
 		}
 		if run.Len() > 0 {
 			sb.WriteString(cur.Render(run.String()))

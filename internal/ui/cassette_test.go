@@ -2,29 +2,72 @@ package ui
 
 import (
 	"math"
+	"strings"
 	"testing"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
-func TestOctants(t *testing.T) {
-	seen := map[string]int{}
-	for m, g := range octants {
-		if prev, ok := seen[g]; ok {
-			t.Errorf("masks %08b and %08b are both drawn as %q", prev, m, g)
-		}
-		seen[g] = m
-	}
-	// Octants are numbered row by row: 1 2 / 3 4 / 5 6 / 7 8.
-	for mask, want := range map[int]string{
-		0b00000000: " ",
-		0b11111111: "█",
-		0b01010101: "▌",
-		0b00001111: "▀",
-		0b11000000: "▂",
-		0b00000100: "\U0001CD00", // BLOCK OCTANT-3, the first octant character
-		0b11111110: "\U0001CDE5", // BLOCK OCTANT-2345678, the last
+func TestBlocks(t *testing.T) {
+	for mask, want := range map[int]block{
+		0b00000000: {" ", false},
+		0b11111111: {"█", false},
+		0b01010101: {"▌", false},
+		0b00001111: {"▀", false},
+		0b11000000: {"▂", false},
+		0b00000011: {"▆", true},
+		0b00111111: {"▂", true},
+		0b10000000: {" ", false}, // a lone dot leaves no ear on a pack
 	} {
-		if got := octants[mask]; got != want {
-			t.Errorf("octants[%08b] = %q, want %q", mask, got, want)
+		if got := blocks[mask]; got != want {
+			t.Errorf("blocks[%08b] = %v, want %v", mask, got, want)
+		}
+	}
+}
+
+// The reels are to show in every terminal: with the blocks that fonts have
+// always had, and braille.
+func TestReelsUseCommonGlyphs(t *testing.T) {
+	m := newTestModel(t, t.TempDir())
+	eachReelWindow(t, func(cols, rows int, _ reels) {
+		for _, line := range m.reelWindow(cols, rows) {
+			for _, r := range ansi.Strip(line) {
+				if r != ' ' && (r < 0x2580 || r > 0x259F) && (r < 0x2800 || r > 0x28FF) {
+					t.Fatalf("%dx%d: %q (%U) is not in every font", cols, rows, r, r)
+				}
+			}
+		}
+	})
+}
+
+func TestPacksAreSymmetric(t *testing.T) {
+	across := strings.NewReplacer("▘", "▝", "▝", "▘", "▖", "▗", "▗", "▖", "▌", "▐", "▐", "▌",
+		"▞", "▚", "▚", "▞", "▛", "▜", "▜", "▛", "▙", "▟", "▟", "▙")
+	down := strings.NewReplacer("▘", "▖", "▖", "▘", "▝", "▗", "▗", "▝", "▀", "▄", "▄", "▀",
+		"▞", "▚", "▚", "▞", "▛", "▙", "▙", "▛", "▜", "▟", "▟", "▜", "▂", "▆", "▆", "▂")
+	for r := 3.0; r < 16; r += 0.1 {
+		// The block of the cell whose first dot is x, y from the middle of
+		// four dots at the centre of a pack.
+		at := func(x, y int) block {
+			mask := 0
+			for i := range 8 {
+				if math.Hypot(float64(x+i%2)+0.5, float64(y+i/2)+0.5) <= r {
+					mask |= 1 << i
+				}
+			}
+			return blocks[mask]
+		}
+		for y := -18; y < 18; y++ {
+			for x := -18; x < 18; x++ {
+				b := at(x, y)
+				if got, want := at(-2-x, y), (block{across.Replace(b.glyph), b.inverse}); got != want {
+					t.Fatalf("radius %.1f: %v at %d,%d, but %v across from it", r, b, x, y, got)
+				}
+				rows := b.glyph == "▂" || b.glyph == "▆"
+				if got, want := at(x, -4-y), (block{down.Replace(b.glyph), b.inverse != rows}); got != want {
+					t.Fatalf("radius %.1f: %v at %d,%d, but %v below it", r, b, x, y, got)
+				}
+			}
 		}
 	}
 }
