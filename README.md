@@ -32,6 +32,17 @@ keyboard and mouse.
 
 ## Install
 
+### Homebrew
+
+On macOS and Linux:
+
+```sh
+brew install samuelb/tap/cassetty
+```
+
+If Homebrew complains about an untrusted tap, run `brew trust samuelb/tap` and
+try again. Upgrade later with `brew upgrade cassetty`.
+
 ### Download
 
 Grab the archive for your machine from the
@@ -264,8 +275,11 @@ pick the next version from the
 tag (or applies the bump you choose), builds the macOS and Linux archives for
 amd64 and arm64, each with the licenses of what it is built from, then tags
 the commit and publishes a GitHub release with notes, checksums and build
-provenance. A dry run builds everything without
-publishing.
+provenance. Last, it updates the formula in
+[samuelb/homebrew-tap](https://github.com/samuelb/homebrew-tap), rendered from
+`packaging/homebrew`, for which the repository needs the secret
+`HOMEBREW_TAP_TOKEN`, a token that can push to the tap. A dry run builds
+everything without publishing.
 
 ```sh
 gh workflow run release.yml -f bump=auto -f dry_run=true

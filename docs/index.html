@@ -77,6 +77,10 @@
     <p class="dl-meta"><span class="lcd" id="version" title="latest release">LATEST</span> <a href="https://github.com/samuelb/cassetty/releases">all releases &amp; checksums</a></p>
     <div class="install">
       <div class="term">
+        <div class="term-bar"><span>with Homebrew</span><button type="button" class="copy" data-copy="cmd-brew">COPY</button></div>
+<pre id="cmd-brew"><span class="p">$ </span>brew install samuelb/tap/cassetty</pre>
+      </div>
+      <div class="term">
         <div class="term-bar"><span>any Mac or Linux box</span><button type="button" class="copy" data-copy="cmd-curl">COPY</button></div>
 <pre id="cmd-curl"><span class="p">$ </span>curl -fsSL https://github.com/samuelb/cassetty/releases/latest/download/cassetty_$(uname -s | tr A-Z a-z)_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz | tar xz cassetty
 <span class="p">$ </span>sudo mv cassetty /usr/local/bin/

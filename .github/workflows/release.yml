@@ -225,3 +225,48 @@ jobs:
           make_latest: true
           files: dist/*
           fail_on_unmatched_files: true
+
+  # ---------------------------------------------------------------- Homebrew
+  # A dry run renders the formula, too, but leaves the tap alone.
+  homebrew:
+    name: Render Homebrew formula
+    needs: [prepare, release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: dist
+          path: dist
+
+      - name: Render
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: scripts/stage-homebrew.sh "$TAG" dist/checksums.txt rendered
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: homebrew-tap-files
+          path: rendered/
+          if-no-files-found: error
+
+  # HOMEBREW_TAP_TOKEN can push to samuelb/homebrew-tap, which this
+  # repository's own token cannot.
+  publish-homebrew:
+    name: Publish Homebrew formula
+    needs: [prepare, homebrew]
+    if: inputs.dry_run == false
+    permissions:
+      contents: read
+    uses: samuelb/homebrew-tap/.github/workflows/publish.yml@aa941790dfd0516f1cd5fb2fad49ca72d890789b # v1.0.0
+    with:
+      artifact_name: homebrew-tap-files
+      commit_message: "cassetty ${{ needs.prepare.outputs.tag }}"
+    secrets:
+      tap_token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
